@@ -1,0 +1,2 @@
+matplotlib>=3.8
+mi-fitness-mcp @ https://codeload.github.com/ShawnDiego/HealthMi/zip/5930b706003ac0b3ef08894f09fa7b61615e96e0#subdirectory=tools/mi-fitness-mcp-cn

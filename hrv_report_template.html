@@ -1,0 +1,447 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>睡眠 HRV</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --page: #0c111a;
+      --panel: #131b28;
+      --lift: #1a2637;
+      --border: #2b3a4f;
+      --text: #f1f5fc;
+      --muted: #aab8ce;
+      --mint: #7ee7cf;
+      --amber: #ffc78e;
+      --band: #254353;
+      font-family: "Segoe UI", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+      font-variant-numeric: tabular-nums;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--page); color: var(--text); }
+    main { max-width: 1040px; margin: 0 auto; padding: 40px 28px 55px; }
+    button { font: inherit; color: inherit; cursor: pointer; }
+    button:focus-visible, canvas:focus-visible, summary:focus-visible {
+      outline: 2px solid var(--mint); outline-offset: 3px;
+    }
+    button:disabled { opacity: .37; cursor: default; }
+    h1, h2, p { margin: 0; }
+    h1 { font-size: clamp(30px, 5vw, 49px); line-height: 1.13; letter-spacing: -.045em; }
+    h2 { font-size: 21px; font-weight: 660; letter-spacing: -.025em; }
+    .mast { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin-bottom: 22px; }
+    .mast small { color: var(--muted); font-size: 13px; display: block; margin-bottom: 8px; }
+    .origin { color: var(--mint); font-size: 12px; line-height: 1.4; padding: 5px 10px; border: 1px solid #304b4f; border-radius: 999px; white-space: nowrap; }
+    .summary { display: grid; grid-template-columns: 1.2fr 1fr .85fr; border: 1px solid var(--border); border-radius: 19px; background: var(--panel); overflow: hidden; }
+    .stat { min-width: 0; padding: 17px 22px; }
+    .stat + .stat { border-left: 1px solid var(--border); }
+    .stat-primary { background: #162836; }
+    .stat-label { color: var(--muted); display: block; font-size: 13px; margin-bottom: 6px; }
+    .stat-value { font-size: clamp(24px, 4.3vw, 36px); font-weight: 690; letter-spacing: -.04em; line-height: 1.15; }
+    .stat-value .unit { font-size: .54em; font-weight: 600; margin-left: .28em; letter-spacing: 0; }
+    .stat-primary .stat-value { color: var(--mint); }
+    .meta { color: var(--muted); font-size: 12px; line-height: 1.5; }
+    .stat .meta { margin-top: 6px; }
+
+    .trend { margin-top: 20px; padding: 22px 24px 17px; border: 1px solid var(--border); background: var(--panel); border-radius: 21px; }
+    .trend-head, .chart-toolbar, .chart-footer, .records-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .range { display: flex; padding: 3px; border: 1px solid var(--border); border-radius: 11px; background: #0f1723; }
+    .range button, .mode button { border: 0; background: transparent; color: var(--muted); min-height: 35px; padding: 5px 13px; white-space: nowrap; font-size: 13px; border-radius: 8px; }
+    .range button[aria-pressed="true"] { color: var(--text); background: #28394d; }
+    .range button:not([aria-pressed="true"]):hover, .mode button:hover { color: var(--text); }
+    .chart-toolbar { margin-top: 14px; }
+    .mode { display: flex; gap: 2px; }
+    .mode button { padding-inline: 9px; }
+    .mode button[aria-pressed="true"] { color: var(--mint); background: #1d343b; }
+    .period { display: flex; align-items: center; gap: 8px; }
+    #date-range { white-space: nowrap; color: var(--muted); font-size: 13px; text-align: center; }
+    .arrow { display: grid; place-items: center; flex: 0 0 auto; min-width: 33px; min-height: 33px; padding: 0; border: 1px solid var(--border); border-radius: 9px; background: var(--lift); }
+    .arrow:hover:not(:disabled) { border-color: var(--mint); }
+    .arrow span { font-size: 23px; line-height: 1; transform: translateY(-1px); }
+    .chart { position: relative; margin-top: 13px; }
+    canvas { display: block; width: 100%; height: 285px; border-radius: 6px; touch-action: pan-y; }
+    .chart-empty { position: absolute; inset: 0 0 29px 37px; display: grid; place-items: center; pointer-events: none; color: var(--muted); font-size: 14px; }
+    .chart-footer { min-height: 36px; padding-top: 8px; flex-wrap: wrap; }
+    .legend { display: flex; flex-wrap: wrap; column-gap: 16px; row-gap: 7px; color: var(--muted); font-size: 12px; padding: 0; margin: 0; list-style: none; }
+    .legend li { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .mark { flex: 0 0 auto; width: 9px; height: 9px; border-radius: 100%; background: var(--mint); }
+    .mark-band { width: 15px; border-radius: 2px; background: var(--band); border: 1px solid #496878; }
+    .mark-median { border-radius: 1px; background: var(--amber); transform: rotate(45deg) scale(.8); }
+    .readout { color: var(--muted); font-size: 12px; line-height: 1.45; }
+
+    .records { margin-top: 27px; }
+    .records-head { margin-bottom: 12px; }
+    .record-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, .9fr) minmax(0, .85fr); column-gap: 9px; padding: 0 17px; align-items: center; }
+    .record-grid :is(:nth-child(2), :nth-child(3)) { text-align: right; }
+    .column { font-size: 12px; color: var(--muted); padding-block: 2px 8px; }
+    #records { list-style: none; padding: 0; margin: 0; display: grid; gap: 5px; }
+    .record { min-height: 50px; padding-block: 6px; background: var(--panel); border: 1px solid #253245; border-radius: 11px; font-size: 14px; }
+    .record time { font-weight: 650; }
+    .record time span { display: inline-block; color: var(--muted); font-size: 12px; font-weight: 400; margin-left: 8px; }
+    .record .median { color: var(--amber); }
+    .record .source { color: var(--muted); font-size: 11px; margin-left: 3px; }
+    .record .missing { color: var(--muted); }
+    details { border-top: 1px solid var(--border); margin-top: 21px; padding: 14px 0 0; color: var(--muted); font-size: 12px; line-height: 1.7; }
+    details summary { cursor: pointer; width: fit-content; }
+    details p { margin-top: 7px; max-width: 75ch; }
+    @media (max-width: 610px) {
+      main { padding: 23px 15px 30px; }
+      .mast { margin-bottom: 16px; }
+      .stat { padding: 13px 10px; }
+      .stat-label { font-size: 11px; }
+      .stat .meta { font-size: 11px; }
+      .trend { padding: 15px 12px 12px; margin-top: 15px; }
+      .trend-head h2, .records h2 { font-size: 18px; }
+      .range button { min-height: 36px; padding-inline: 9px; }
+      .chart-toolbar { align-items: stretch; flex-direction: column; gap: 8px; margin-top: 7px; }
+      .period { order: -1; justify-content: space-between; }
+      .arrow { min-height: 40px; min-width: 40px; }
+      .mode button { min-height: 37px; }
+      .chart { margin-top: 5px; }
+      canvas { height: 218px; }
+      .chart-footer { gap: 7px; }
+      .readout { width: 100%; }
+      .records { margin-top: 20px; }
+      .record-grid { padding-inline: 10px; }
+      .record time span { margin-left: 5px; }
+      .record .source { display: block; margin: 1px 0 0; }
+    }
+    @media (max-width: 360px) {
+      .range button { padding-inline: 7px; }
+      .summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .stat { padding-inline: 8px; }
+      .stat-value { font-size: 21px; white-space: nowrap; }
+      .record time span { display: block; margin-left: 0; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="mast">
+      <div><small>心率变异性</small><h1>睡眠 HRV</h1></div>
+      <span class="origin" id="origin"></span>
+    </header>
+
+    <section class="summary" aria-label="所选时段概览">
+      <div class="stat stat-primary"><span id="latest-label" class="stat-label">最近一晚</span><div class="stat-value" id="latest-value">—</div><p class="meta" id="latest-date"></p></div>
+      <div class="stat"><span class="stat-label">7 天均值</span><div class="stat-value" id="average-value">—</div><p class="meta" id="average-meta"></p></div>
+      <div class="stat"><span class="stat-label">有记录的夜晚</span><div class="stat-value" id="coverage">—</div><p class="meta">所选时段</p></div>
+    </section>
+
+    <section class="trend" aria-labelledby="trend-title">
+      <div class="trend-head">
+        <h2 id="trend-title">HRV 趋势</h2>
+        <div class="range" role="group" aria-label="查看天数">
+          <button type="button" data-days="1" aria-pressed="false">1 天</button>
+          <button type="button" data-days="7" aria-pressed="false">7 天</button>
+          <button type="button" data-days="28" aria-pressed="true">4 周</button>
+        </div>
+      </div>
+      <div class="chart-toolbar">
+        <div class="mode" role="group" aria-label="查看指标">
+          <button type="button" data-mode="rolling" aria-pressed="true">7 天均值</button>
+          <button type="button" data-mode="night" aria-pressed="false">夜间 HRV</button>
+        </div>
+        <div class="period">
+          <button type="button" class="arrow" id="previous" aria-label="更早一段"><span aria-hidden="true">‹</span></button>
+          <span id="date-range" aria-live="polite"></span>
+          <button type="button" class="arrow" id="next" aria-label="更晚一段"><span aria-hidden="true">›</span></button>
+        </div>
+      </div>
+      <div class="chart">
+        <canvas id="plot" tabindex="0" aria-label="睡眠 HRV 趋势图，使用左右方向键查看各日期" aria-describedby="readout"></canvas>
+        <p id="empty" class="chart-empty" hidden>所选时段没有可绘制的数值</p>
+      </div>
+      <div class="chart-footer">
+        <ul class="legend" aria-label="图例">
+          <li><span class="mark"></span><span id="series-label">7 天均值</span></li>
+          <li id="band-legend" hidden><span class="mark mark-band"></span>区间第 25–75 百分位</li>
+          <li id="median-legend" hidden><span class="mark mark-median"></span>夜间中位数</li>
+        </ul>
+        <p id="readout" class="readout">悬停或轻触图表查看每日数值</p>
+      </div>
+    </section>
+
+    <section class="records" aria-labelledby="records-title">
+      <div class="records-head"><h2 id="records-title">逐日记录</h2><span class="meta">以醒来日期为准</span></div>
+      <div class="record-grid column" aria-hidden="true"><span>日期</span><span>夜间 HRV</span><span>7 天均值</span></div>
+      <ol id="records"></ol>
+    </section>
+    <details>
+      <summary>数据口径</summary>
+      <p>7 天均值使用当天及之前 6 天的有效夜间均值。没有均值的当天留空，单独记录的中位数只在夜间视图标记。</p>
+      <p>阴影表示所选时段有效数值的第 25 至 75 百分位。夜间视图的阴影只统计均值，至少要有 7 个可用值。</p>
+    </details>
+    <noscript>请启用浏览器的 JavaScript 以查看这份离线报告。</noscript>
+  </main>
+
+  <script id="report-data" type="application/json">__HRV_REPORT_DATA__</script>
+  <script>
+    'use strict';
+    const report = JSON.parse(document.getElementById('report-data').textContent);
+    const byId = id => document.getElementById(id);
+    const allDays = report.days;
+    const numberFormat = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 });
+    const dateFormat = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', timeZone: 'UTC' });
+    const weekdayFormat = new Intl.DateTimeFormat('zh-CN', { weekday: 'short', timeZone: 'UTC' });
+    const asDate = iso => new Date(`${iso}T12:00:00Z`);
+    const dayText = iso => dateFormat.format(asDate(iso));
+    const axisDate = iso => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
+    const display = value => value === null ? '—' : numberFormat.format(value);
+    const withUnit = value => value === null ? '—' : `${display(value)} ms`;
+    const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
+    const canvas = byId('plot');
+    const chartContext = canvas.getContext('2d');
+    const rangeButtons = [...document.querySelectorAll('[data-days]')];
+    const modeButtons = [...document.querySelectorAll('[data-mode]')];
+    const earlier = byId('previous');
+    const later = byId('next');
+    let range = allDays.length === 1 ? 1 : allDays.length < 28 ? 7 : 28;
+    let end = allDays.length - 1;
+    let mode = 'rolling';
+    let selected = null;
+    let rows = [];
+    let series = [];
+    let band = null;
+    let plot = null;
+
+    byId('origin').textContent = report.demo ? '模拟数据' : '小米运动健康';
+
+    function percentile(sorted, fraction) {
+      const index = (sorted.length - 1) * fraction;
+      const lower = Math.floor(index);
+      const upper = Math.ceil(index);
+      return sorted[lower] + (sorted[upper] - sorted[lower]) * (index - lower);
+    }
+
+    function chartScale(numbers) {
+      if (!numbers.length) return { min: 0, max: 100, step: 25 };
+      const low = Math.min(...numbers);
+      const high = Math.max(...numbers);
+      const margin = Math.max((high - low) * .16, low * .035, 2);
+      const bottom = Math.max(0, low - margin);
+      const top = high + margin;
+      const targetStep = (top - bottom) / 4;
+      const power = 10 ** Math.floor(Math.log10(targetStep));
+      const step = [1, 2, 2.5, 5, 10].map(factor => factor * power).find(candidate => candidate >= targetStep);
+      return { min: Math.floor(bottom / step) * step, max: Math.ceil(top / step) * step, step };
+    }
+
+    function drawChart() {
+      const { width, height } = canvas.getBoundingClientRect();
+      if (!width || !height || !chartContext) return;
+      const ratio = Math.min(devicePixelRatio || 1, 2);
+      canvas.width = Math.round(width * ratio);
+      canvas.height = Math.round(height * ratio);
+      const ctx = chartContext;
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      const left = 42, right = width - 28, top = 21, bottom = height - 30;
+      const scale = chartScale(series.map(point => point.value).filter(value => value !== null));
+      const y = value => bottom - (value - scale.min) / (scale.max - scale.min) * (bottom - top);
+      const x = index => series.length === 1 ? (left + right) / 2 : left + index * (right - left) / (series.length - 1);
+      plot = { left, right };
+
+      if (band) {
+        ctx.fillStyle = '#254353';
+        ctx.fillRect(left, y(band[1]), right - left, y(band[0]) - y(band[1]));
+      }
+      ctx.font = '12px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#aab8ce';
+      ctx.textAlign = 'left';
+      ctx.fillText('ms', 2, 12);
+      ctx.textAlign = 'right';
+      for (let tick = scale.min; tick <= scale.max + scale.step / 100; tick += scale.step) {
+        const line = y(tick);
+        ctx.strokeStyle = '#32445a';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(left, line);
+        ctx.lineTo(right, line);
+        ctx.stroke();
+        ctx.fillText(display(tick), left - 8, line + 4);
+      }
+
+      ctx.textAlign = 'center';
+      const last = series.length - 1;
+      const ticks = Math.min(series.length, width < 410 ? 4 : 6);
+      for (let index = 0; index < ticks; index++) {
+        const item = ticks === 1 ? 0 : Math.round(index * last / (ticks - 1));
+        ctx.fillText(axisDate(series[item].date), x(item), bottom + 21);
+      }
+
+      if (selected !== null) {
+        ctx.strokeStyle = '#aab8ce';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([3, 4]);
+        ctx.beginPath();
+        ctx.moveTo(x(selected), top);
+        ctx.lineTo(x(selected), bottom);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      ctx.strokeStyle = '#83e6cf';
+      ctx.lineWidth = 2;
+      ctx.lineJoin = 'round';
+      let penDown = false;
+      ctx.beginPath();
+      series.forEach((point, index) => {
+        if (point.value === null || point.median) {
+          penDown = false;
+        } else {
+          if (penDown) ctx.lineTo(x(index), y(point.value));
+          else ctx.moveTo(x(index), y(point.value));
+          penDown = true;
+        }
+      });
+      ctx.stroke();
+      series.forEach((point, index) => {
+        if (point.value === null) return;
+        const px = x(index), py = y(point.value);
+        const radius = index === selected ? 6 : 3.6;
+        ctx.beginPath();
+        if (point.median) {
+          ctx.moveTo(px, py - radius - .7);
+          ctx.lineTo(px + radius + .7, py);
+          ctx.lineTo(px, py + radius + .7);
+          ctx.lineTo(px - radius - .7, py);
+          ctx.closePath();
+        } else {
+          ctx.arc(px, py, radius, 0, Math.PI * 2);
+        }
+        ctx.fillStyle = point.median ? '#ffc78e' : '#83e6cf';
+        ctx.fill();
+        if (index === selected) {
+          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = '#f1f5fc';
+          ctx.stroke();
+        }
+      });
+    }
+
+    function selectPoint(index) {
+      if (selected === index) return;
+      selected = index;
+      if (index === null) {
+        byId('readout').textContent = '悬停或轻触图表查看每日数值';
+      } else {
+        const point = series[index];
+        const metric = point.median ? '夜间中位数' : byId('series-label').textContent;
+        const count = mode === 'rolling' && point.value !== null ? `（${point.count} 晚）` : '';
+        byId('readout').textContent = `${dayText(point.date)} · ${metric} ${withUnit(point.value)}${count}`;
+      }
+      drawChart();
+    }
+
+    function renderRecords() {
+      const list = document.createDocumentFragment();
+      [...rows].reverse().forEach(row => {
+        const entry = document.createElement('li');
+        entry.className = 'record record-grid';
+        const date = document.createElement('time');
+        date.dateTime = row.date;
+        date.textContent = dayText(row.date);
+        const weekday = document.createElement('span');
+        weekday.textContent = weekdayFormat.format(asDate(row.date));
+        date.append(weekday);
+        const night = document.createElement('span');
+        night.textContent = withUnit(row.value);
+        if (row.source === 'hrv_median') {
+          night.className = 'median';
+          const label = document.createElement('span');
+          label.className = 'source';
+          label.textContent = '中位数';
+          night.append(label);
+        }
+        const moving = document.createElement('span');
+        moving.textContent = withUnit(row.rolling);
+        if (row.value === null) night.className = 'missing';
+        if (row.rolling === null) moving.className = 'missing';
+        entry.append(date, night, moving);
+        list.append(entry);
+      });
+      byId('records').replaceChildren(list);
+    }
+
+    function setStatValue(id, value) {
+      const field = byId(id);
+      field.textContent = display(value);
+      if (value !== null) {
+        const unit = document.createElement('span');
+        unit.className = 'unit';
+        unit.textContent = 'ms';
+        field.append(unit);
+      }
+    }
+
+    function render() {
+      const start = Math.max(0, end - range + 1);
+      rows = allDays.slice(start, end + 1);
+      series = rows.map(row => ({ ...row, value: mode === 'rolling' ? row.rolling : row.value,
+        median: mode === 'night' && row.source === 'hrv_median' }));
+      const measured = rows.filter(row => row.value !== null);
+      const latest = measured.at(-1);
+      const average = rows.filter(row => row.rolling !== null).at(-1);
+      const usual = series.filter(point => point.value !== null && !point.median)
+        .map(point => point.value).sort((first, second) => first - second);
+      band = usual.length >= 7 ? [percentile(usual, .25), percentile(usual, .75)] : null;
+      if (band && band[0] === band[1]) band = null;
+
+      byId('latest-label').textContent = latest?.source === 'hrv_median' ? '最近一晚 · 中位数' : '最近一晚';
+      setStatValue('latest-value', latest?.value ?? null);
+      byId('latest-date').textContent = latest ? dayText(latest.date) : '暂无记录';
+      setStatValue('average-value', average?.rolling ?? null);
+      byId('average-meta').textContent = average ? `${dayText(average.date)} · ${average.count} 晚` : '暂无均值';
+      byId('coverage').textContent = `${measured.length} / ${rows.length}`;
+      const first = rows[0].date, last = rows.at(-1).date;
+      const crossesYear = first.slice(0, 4) !== last.slice(0, 4);
+      byId('date-range').textContent = first === last ? dayText(last) : crossesYear ? `${first} – ${last}` : `${dayText(first)} – ${dayText(last)}`;
+      byId('series-label').textContent = mode === 'rolling' ? '7 天均值' : '夜间均值';
+      byId('band-legend').hidden = !band;
+      byId('median-legend').hidden = !series.some(point => point.median);
+      byId('empty').hidden = series.some(point => point.value !== null);
+      earlier.disabled = start === 0;
+      later.disabled = end === allDays.length - 1;
+      rangeButtons.forEach(button => button.setAttribute('aria-pressed', Number(button.dataset.days) === range));
+      modeButtons.forEach(button => button.setAttribute('aria-pressed', button.dataset.mode === mode));
+      selected = null;
+      byId('readout').textContent = '悬停或轻触图表查看每日数值';
+      renderRecords();
+      drawChart();
+    }
+
+    rangeButtons.forEach(button => button.addEventListener('click', () => {
+      range = Number(button.dataset.days);
+      end = clamp(end, Math.min(range, allDays.length) - 1, allDays.length - 1);
+      render();
+    }));
+    modeButtons.forEach(button => button.addEventListener('click', () => {
+      mode = button.dataset.mode;
+      render();
+    }));
+    earlier.addEventListener('click', () => { end = Math.max(range - 1, end - range); render(); });
+    later.addEventListener('click', () => { end = Math.min(allDays.length - 1, end + range); render(); });
+    function selectAt(event) {
+      if (!plot) return;
+      const bounds = canvas.getBoundingClientRect();
+      const progress = (event.clientX - bounds.left - plot.left) / (plot.right - plot.left);
+      selectPoint(clamp(Math.round(progress * (series.length - 1)), 0, series.length - 1));
+    }
+    canvas.addEventListener('pointermove', event => { if (event.pointerType === 'mouse') selectAt(event); });
+    canvas.addEventListener('pointerdown', selectAt);
+    canvas.addEventListener('pointerleave', event => { if (event.pointerType === 'mouse') selectPoint(null); });
+    canvas.addEventListener('keydown', event => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault();
+      const step = event.key === 'ArrowLeft' ? -1 : 1;
+      const last = series.length - 1;
+      selectPoint(clamp((selected ?? (step === 1 ? -1 : last + 1)) + step, 0, last));
+    });
+    new ResizeObserver(drawChart).observe(canvas);
+    render();
+  </script>
+</body>
+</html>
